@@ -2,6 +2,7 @@
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
+import numpy as np
 from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, r2_score
@@ -23,7 +24,7 @@ if uploaded_file is not None:
         st.error("Unable to read the CSV file. Please upload a valid CSV.")
         st.stop()
 
-    # Validate required dataset columns
+    # Validate required columns
     required_columns = {"YearsExperience", "Salary"}
     missing_columns = required_columns - set(data.columns)
 
@@ -39,11 +40,13 @@ if uploaded_file is not None:
 
     st.success("✅ Dataset columns validated successfully!")
 
-    # Step 1.1: Missing Value Analysis
+    # Step 1.1: Data Quality Analysis
     st.subheader("🔍 Data Quality Analysis")
 
     original_rows = len(data)
     feature_columns = ["YearsExperience", "Salary"]
+
+    # Missing value handling
     missing_values = data[feature_columns].isnull().sum()
 
     if missing_values.sum() > 0:
@@ -54,22 +57,55 @@ if uploaded_file is not None:
             missing_values.rename("Missing Values").to_frame()
         )
 
-        # Remove incomplete records
         data = data.dropna(subset=feature_columns).copy()
 
-        removed_rows = original_rows - len(data)
-
         st.info(
-            f"Removed {removed_rows} incomplete records."
+            f"Removed {original_rows - len(data)} incomplete records."
         )
 
     else:
         st.success("✅ No missing values detected!")
 
-    # Ensure sufficient data for training and evaluation
+    # Step 1.2: Numeric Input Validation
+    st.subheader("🔢 Numeric Input Validation")
+
+    rows_before_validation = len(data)
+
+    # Convert required columns into numeric values
+    for column in feature_columns:
+        data[column] = pd.to_numeric(
+            data[column],
+            errors="coerce"
+        )
+
+    # Replace infinite values with missing values
+    data[feature_columns] = data[feature_columns].replace(
+        [np.inf, -np.inf],
+        np.nan
+    )
+
+    # Remove invalid numeric records
+    data = data.dropna(subset=feature_columns).copy()
+
+    # Remove negative experience and salary values
+    data = data[
+        (data["YearsExperience"] >= 0) &
+        (data["Salary"] >= 0)
+    ].copy()
+
+    invalid_rows = rows_before_validation - len(data)
+
+    if invalid_rows > 0:
+        st.warning(
+            f"Removed {invalid_rows} invalid numeric records."
+        )
+    else:
+        st.success("✅ All numeric values are valid!")
+
+    # Ensure sufficient valid data
     if len(data) < 10:
         st.error(
-            "At least 10 complete records are required "
+            "At least 10 valid records are required "
             "for model training and evaluation."
         )
         st.stop()
@@ -87,11 +123,13 @@ if uploaded_file is not None:
     st.header("Step 2: Visualize Salary vs Experience")
 
     fig, ax = plt.subplots()
+
     ax.scatter(
         data["YearsExperience"],
         data["Salary"],
         color="blue"
     )
+
     ax.set_xlabel("Years of Experience")
     ax.set_ylabel("Salary")
     ax.set_title("Scatter Plot")
@@ -158,6 +196,7 @@ if uploaded_file is not None:
     fig3, ax3 = plt.subplots()
 
     ax3.scatter(y_pred, residuals)
+
     ax3.axhline(
         y=0,
         color="red",
@@ -194,7 +233,11 @@ if uploaded_file is not None:
 
     if st.button("Predict Salary"):
 
-        prediction = model.predict([[experience]])
+        prediction_input = pd.DataFrame({
+            "YearsExperience": [experience]
+        })
+
+        prediction = model.predict(prediction_input)
 
         st.success(
             f"🎯 Predicted Salary: ₹{prediction[0]:,.2f}"
