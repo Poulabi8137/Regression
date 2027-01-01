@@ -38,6 +38,49 @@ if uploaded_file is not None:
         st.stop()
 
     st.success("✅ Dataset columns validated successfully!")
+
+    # Step 1.1: Missing Value Analysis
+    st.subheader("🔍 Data Quality Analysis")
+
+    original_rows = len(data)
+    feature_columns = ["YearsExperience", "Salary"]
+    missing_values = data[feature_columns].isnull().sum()
+
+    if missing_values.sum() > 0:
+
+        st.warning("Missing values detected in the dataset.")
+
+        st.dataframe(
+            missing_values.rename("Missing Values").to_frame()
+        )
+
+        # Remove incomplete records
+        data = data.dropna(subset=feature_columns).copy()
+
+        removed_rows = original_rows - len(data)
+
+        st.info(
+            f"Removed {removed_rows} incomplete records."
+        )
+
+    else:
+        st.success("✅ No missing values detected!")
+
+    # Ensure sufficient data for training and evaluation
+    if len(data) < 10:
+        st.error(
+            "At least 10 complete records are required "
+            "for model training and evaluation."
+        )
+        st.stop()
+
+    # Dataset Summary
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Original Records", original_rows)
+    col2.metric("Valid Records", len(data))
+    col3.metric("Removed Records", original_rows - len(data))
+
     st.dataframe(data)
 
     # Step 2: Visualize the Data
@@ -52,6 +95,7 @@ if uploaded_file is not None:
     ax.set_xlabel("Years of Experience")
     ax.set_ylabel("Salary")
     ax.set_title("Scatter Plot")
+
     st.pyplot(fig)
 
     # Step 3: Train the Model
@@ -112,6 +156,7 @@ if uploaded_file is not None:
     residuals = y_test - y_pred
 
     fig3, ax3 = plt.subplots()
+
     ax3.scatter(y_pred, residuals)
     ax3.axhline(
         y=0,
@@ -176,7 +221,6 @@ if uploaded_file is not None:
             )
 
         else:
-
             st.warning(
                 "No benchmark available for this experience level."
             )
