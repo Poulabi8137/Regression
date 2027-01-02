@@ -5,7 +5,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import mean_absolute_error, r2_score
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_squared_error,
+    r2_score
+)
 import io
 
 # App Title
@@ -158,10 +162,39 @@ if uploaded_file is not None:
 
     r2 = r2_score(y_test, y_pred)
     mae = mean_absolute_error(y_test, y_pred)
+    mse = mean_squared_error(y_test, y_pred)
+    rmse = np.sqrt(mse)
 
     st.subheader("📊 Model Performance on Test Set")
-    st.write(f"**R² Score:** {r2:.2f}")
-    st.write(f"**Mean Absolute Error (MAE):** {mae:.2f}")
+
+    metric1, metric2, metric3 = st.columns(3)
+
+    metric1.metric("R² Score", f"{r2:.3f}")
+    metric2.metric("MAE", f"₹{mae:,.2f}")
+    metric3.metric("RMSE", f"₹{rmse:,.2f}")
+
+    with st.expander("📚 Understand Evaluation Metrics"):
+        st.markdown("""
+        - **R² Score:** Measures model performance
+          relative to predicting the mean salary.
+          A score closer to 1 is better.
+          Negative scores indicate poor performance.
+
+        - **Mean Absolute Error (MAE):** Measures
+          the average absolute difference between
+          actual and predicted salaries.
+          Lower values are better.
+
+        - **Mean Squared Error (MSE):** Measures
+          the average squared prediction error.
+
+        - **Root Mean Squared Error (RMSE):**
+          Measures prediction error in the original
+          salary units and penalizes larger errors
+          more heavily. Lower values are better.
+        """)
+
+        st.write(f"**Mean Squared Error:** {mse:,.2f}")
 
     # Step 4: Visualize Regression Line
     st.header("Step 4: Visualize Regression Line")
