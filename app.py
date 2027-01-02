@@ -3,6 +3,7 @@ import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.stats import t
 from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import (
@@ -426,7 +427,11 @@ if uploaded_file is not None:
         value=5.0
     )
 
+    # Store prediction request across Streamlit reruns
     if st.button("Predict Salary"):
+        st.session_state["prediction_requested"] = True
+
+    if st.session_state.get("prediction_requested", False):
 
         prediction_input = pd.DataFrame({
             "YearsExperience": [experience]
@@ -434,9 +439,129 @@ if uploaded_file is not None:
 
         prediction = model.predict(prediction_input)
 
+        predicted_salary = float(prediction[0])
+
         st.success(
-            f"🎯 Predicted Salary: ₹{prediction[0]:,.2f}"
+            f"🎯 Predicted Salary: ₹{predicted_salary:,.2f}"
         )
+
+        # Step 5.1: Prediction Uncertainty
+        st.subheader("📊 Prediction Uncertainty")
+
+        x_train = X_train["YearsExperience"].to_numpy()
+        n = len(x_train)
+
+        x_mean = np.mean(x_train)
+
+        sxx = np.sum(
+            (x_train - x_mean) ** 2
+        )
+
+        lower_bound = None
+        upper_bound = None
+
+        # Calculate 95% prediction interval
+        if n > 2 and sxx > 0:
+
+            # Calculate training residuals
+            training_predictions = model.predict(X_train)
+
+            training_residuals = (
+                y_train.to_numpy() - training_predictions
+            )
+
+            # Residual standard error
+            residual_std = np.sqrt(
+                np.sum(training_residuals ** 2) / (n - 2)
+            )
+
+            # Critical t-value
+            t_critical = t.ppf(0.975, df=n - 2)
+
+            # Prediction standard error
+            prediction_std = residual_std * np.sqrt(
+                1 + (1 / n) +
+                ((experience - x_mean) ** 2 / sxx)
+            )
+
+            margin = t_critical * prediction_std
+
+            lower_bound = predicted_salary - margin
+            upper_bound = predicted_salary + margin
+
+            interval1, interval2 = st.columns(2)
+
+            interval1.metric(
+                "Lower Estimate",
+                f"₹{lower_bound:,.2f}"
+            )
+
+            interval2.metric(
+                "Upper Estimate",
+                f"₹{upper_bound:,.2f}"
+            )
+
+            st.info(
+                f"95% Prediction Interval: "
+                f"₹{lower_bound:,.2f} to "
+                f"₹{upper_bound:,.2f}"
+            )
+
+            with st.expander(
+                "Understand Prediction Uncertainty"
+            ):
+
+                st.markdown("""
+                - The prediction interval estimates
+                  uncertainty for an individual salary.
+
+                - Wider intervals indicate greater
+                  prediction uncertainty.
+
+                - The interval assumes a correctly
+                  specified linear regression model
+                  with independent, normally distributed
+                  errors having constant variance.
+
+                - A 95% prediction interval does not
+                  guarantee 95% prediction accuracy.
+                """)
+
+            if lower_bound < 0:
+
+                st.warning(
+                    "The statistical interval includes "
+                    "negative salary values. This indicates "
+                    "limitations of the linear model."
+                )
+
+        else:
+
+            st.warning(
+                "Prediction intervals cannot be calculated "
+                "because the training data has insufficient "
+                "variation or too few observations."
+            )
+
+        # Extrapolation Warning
+        if (
+            experience < x_train.min() or
+            experience > x_train.max()
+        ):
+
+            st.warning(
+                "⚠️ The selected experience is outside "
+                "the training data range. "
+                "This prediction may be unreliable."
+            )
+
+        if predicted_salary < 0:
+
+            st.warning(
+                "The model produced a negative salary. "
+                "This prediction should not be treated "
+                "as a realistic salary estimate."
+            )
 
         # Benchmark Comparison
         st.subheader("📍 Benchmark Comparison")
@@ -468,7 +593,12 @@ if uploaded_file is not None:
 
         output = pd.DataFrame({
             "YearsExperience": [experience],
-            "PredictedSalary": [prediction[0]]
+            "PredictedSalary": [predicted_salary],
+            "LowerPredictionBound": [lower_bound],
+            "UpperPredictionBound": [upper_bound],
+            "PredictionIntervalLevel": [
+                0.95 if lower_bound is not None else None
+            ]
         })
 
         buffer = io.BytesIO()
